@@ -118,16 +118,16 @@ a:focus-visible{outline:3px solid #14182b;outline-offset:3px}
 </section>
 
 <section id="s1" class="setup" hidden>
-  <div class="pic"><canvas id="pose" width="720" height="900" role="img" aria-label="Figura de perfil que muestra la profundidad elegida de la sentadilla"></canvas></div>
+  <div class="pic"><canvas id="pose" width="720" height="900" role="img" aria-label="Figura de perfil que muestra la posición elegida"></canvas></div>
   <div class="pad">
-    <a class="back" href="#ejercicios">Volver a Ejercicios</a>
-    <h1>Sentadilla guiada</h1>
+    <a class="back" id="xBack" href="#ejercicios">Volver</a>
+    <h1 id="xName">Sentadilla guiada</h1>
     <p>La cámara mide tus ángulos, cuenta las repeticiones y te corrige por voz.</p>
     <label for="reps">Repeticiones <b id="repsV"></b></label>
     <input type="range" id="reps" min="3" max="20" value="8">
-    <label for="deep">Profundidad: ángulo de rodilla <b id="deepV"></b></label>
+    <label for="deep"><span id="deepL"></span> <b id="deepV"></b></label>
     <input type="range" id="deep" min="70" max="135" step="5" value="100">
-    <label for="lean">Inclinación máxima del tronco <b id="leanV"></b></label>
+    <label for="lean"><span id="leanL"></span> <b id="leanV"></b></label>
     <input type="range" id="lean" min="25" max="65" step="5" value="45">
     <p class="small">Los valores iniciales son de ejemplo. La fisioterapeuta define los de cada paciente.</p>
     <p class="err" id="err" role="alert" hidden></p>
@@ -135,7 +135,7 @@ a:focus-visible{outline:3px solid #14182b;outline-offset:3px}
       <button class="main" id="cam">Usar mi cámara</button>
       <button id="demo">Ver demostración</button>
     </div>
-    <p class="small" style="margin-top:14px">Apoya el celular a la altura de la cadera, a unos 2 o 3 metros. Ponte de perfil, con todo el cuerpo visible. Ten una silla cerca para apoyarte. El video se analiza en tu dispositivo: esta página no lo graba ni lo envía.</p>
+    <p class="small" style="margin-top:14px"><span id="xHow"></span> El video se analiza en tu dispositivo: esta página no lo graba ni lo envía.</p>
   </div>
 </section>
 
@@ -144,7 +144,7 @@ a:focus-visible{outline:3px solid #14182b;outline-offset:3px}
   <div class="side">
     <div class="top">
       <div class="count"><b id="n">0</b> <span>de <b id="nT"></b></span></div>
-      <div class="nums"><div>Rodilla<b id="kA">–</b></div><div>Tronco<b id="tA">–</b></div></div>
+      <div class="nums"><div><span id="kL"></span><b id="kA">–</b></div><div><span id="tL"></span><b id="tA">–</b></div></div>
     </div>
     <div class="row">
       <button id="voice" aria-pressed="true">Voz: sí</button>
@@ -159,7 +159,7 @@ a:focus-visible{outline:3px solid #14182b;outline-offset:3px}
   <div class="pad">
     <h1 id="sum"></h1>
     <p id="painMsg" class="err" hidden>Detén el ejercicio y cuéntale a tu fisioterapeuta antes de seguir.</p>
-    <h2>Rodilla más flexionada en cada repetición</h2>
+    <h2 id="barT"></h2>
     <div id="bars"></div>
   </div>
   <div class="pad">
@@ -189,6 +189,15 @@ let marker=null,stream=null,raf=0,run=0,demo=false,facing='user',voiceOn=true,lo
 /* ---------- Reglas del ejercicio ---------- */
 // Un punto es {x,y,v}: píxeles y visibilidad de 0 a 1. Números según MediaPipe.
 const SIDE={izq:[11,23,25,27],der:[12,24,26,28]};
+const EX={
+  sentadilla:{n:'Sentadilla guiada',cat:'ejercicios',deepL:'Profundidad: ángulo de rodilla',deep:[70,135,5,100],leanL:'Inclinación máxima del tronco',lean:[25,65,5,45],u:'°',
+    how:'Apoya el celular a la altura de la cadera, a unos 2 o 3 metros. Ponte de perfil, con todo el cuerpo visible. Ten una silla cerca para apoyarte.',
+    k:'Rodilla',t:'Tronco',bar:'Rodilla más flexionada en cada repetición',size:[720,900],start:'Ponte de perfil, de pie.'},
+  puente:{n:'Puente con cámara',cat:'pilates',deepL:'Altura: ángulo de cadera',deep:[150,175,5,165],leanL:'Tiempo arriba',lean:[1,5,1,2],u:' s',
+    how:'Pon el celular acostado y a baja altura, a unos 2 o 3 metros. Acuéstate boca arriba, de lado a la cámara, con las rodillas dobladas. Deben verse desde los hombros hasta los pies.',
+    k:'Cadera',t:'Arriba',bar:'Cadera más extendida en cada repetición',size:[900,640],start:'Acuéstate de lado a la cámara.'}
+};
+let ex='sentadilla';
 const angle=(a,b,c)=>{
   const d=Math.abs(Math.atan2(a.y-b.y,a.x-b.x)-Math.atan2(c.y-b.y,c.x-b.x))*180/Math.PI;
   return d>180?360-d:d;
@@ -201,6 +210,7 @@ function step(p,now){
   if(!S.side||S.phase==='wait')S.side=vis('izq')>vis('der')?'izq':'der';
   if(vis(S.side)<.5)return lose(now,'No te veo completo. Aléjate un poco.');
   const [sh,hip,knee,ank]=SIDE[S.side].map(i=>p[i]);
+  if(ex==='puente')return bridge(sh,hip,knee,ank,now);
   const torso=Math.hypot(sh.x-hip.x,sh.y-hip.y);
   if(S.phase==='wait'&&Math.abs(p[11].x-p[12].x)/torso>.45)return lose(now,'Ponte de perfil a la cámara.');
   S.lost=0;
@@ -227,11 +237,47 @@ function step(p,now){
     if(S.min>S.deep+4)bad.push('faltó bajar');
     if(S.maxLean>S.lean+3)bad.push('tronco muy inclinado');
     if(now-S.start<1200)bad.push('muy rápido');
-    S.reps.push({min:Math.round(S.min),lean:Math.round(S.maxLean),bad});
-    $('n').textContent=S.reps.length;
-    const tip={'faltó bajar':'Baja un poco más.','tronco muy inclinado':'Mantén el pecho arriba.','muy rápido':'Más despacio.'};
-    if(S.reps.length>=S.goal){cue('Serie completa.','good',now,true);S.finished=true;const r=run;setTimeout(()=>r===run&&finish(),1300)}
-    else cue(S.reps.length+'. '+(bad.length?tip[bad[0]]:'Muy bien.'),bad.length?'bad':'good',now,true);
+    count(bad,now);
+  }
+}
+function count(bad,now){
+  S.reps.push({min:Math.round(S.min),bad});$('n').textContent=S.reps.length;
+  const tip={'faltó bajar':'Baja un poco más.','tronco muy inclinado':'Mantén el pecho arriba.','muy rápido':'Más despacio.','faltó subir':'Sube un poco más la cadera.','faltó sostener':'Sostén más tiempo arriba.'};
+  if(S.reps.length>=S.goal){cue('Serie completa.','good',now,true);S.finished=true;const r=run;setTimeout(()=>r===run&&finish(),1300)}
+  else cue(S.reps.length+'. '+(bad.length?tip[bad[0]]:'Muy bien.'),bad.length?'bad':'good',now,true);
+}
+/* Puente: el ángulo hombro-cadera-rodilla se abre al subir. El punto de partida se mide en cada persona. */
+function bridge(sh,hip,knee,ank,now){
+  const flat=Math.abs(sh.y-hip.y)<Math.abs(sh.x-hip.x)*1.1;
+  if(!flat)return lose(now,'Acuéstate de lado a la cámara.');
+  S.lost=0;
+  const k=angle(sh,hip,knee);S.k=S.k===null?k:S.k*.6+k*.4;S.t=0;
+  $('kA').textContent=Math.round(S.k)+'°';
+  if(S.phase==='wait'){
+    $('tA').textContent='0 s';
+    if(angle(hip,knee,ank)>140||S.k>150){S.ready=0;return cue('Dobla las rodillas y apoya la espalda.','',now)}
+    if(!S.ready){S.ready=now;S.base=S.k}
+    S.base=S.base*.8+S.k*.2;
+    if(now-S.ready>1200){S.phase='up';cue('Listo. Sube la cadera despacio.','',now,true)}
+    return;
+  }
+  if(S.phase==='up'){
+    if(S.k>S.base+11){S.phase='down';S.min=S.k;S.top=0;S.at=now;S.start=now;S.hit=S.held=false;$('tA').textContent='0 s'}
+    return;
+  }
+  S.min=Math.max(S.min,S.k);
+  if(S.k>=S.deep-5)S.top+=now-S.at;
+  S.at=now;$('tA').textContent=(S.top/1000).toFixed(1).replace('.',',')+' s';
+  if(!S.hit&&S.k>=S.deep-4){S.hit=true;cue('Sostén ahí.','good',now,true)}
+  else if(S.hit&&!S.held&&S.top>=S.lean*1000){S.held=true;cue('Ahora baja despacio.','good',now,true)}
+  if(S.k<S.base+7){
+    S.phase='up';
+    if(S.min<S.base+16)return;
+    const bad=[];
+    if(!S.hit)bad.push('faltó subir');
+    else if(S.top<S.lean*1000-350)bad.push('faltó sostener');
+    if(now-S.start<1200)bad.push('muy rápido');
+    count(bad,now);
   }
 }
 function lose(now,msg){
@@ -276,11 +322,29 @@ function body(c,p){
   c.fillStyle='#3a2118';c.beginPath();c.arc(p[0].x-7,p[0].y-9,50,Math.PI*.85,Math.PI*1.9);c.fill();
   ln(12,14,36,'#dfe5fb');ln(14,16,30,'#f0b38c');
 }
+function lying(a){
+  const T=230,L=170,q=a*Math.PI/180,sh={x:250,y:500},an={x:640,y:520},hi={x:sh.x+T*Math.cos(q),y:sh.y-T*Math.sin(q)};
+  const dx=an.x-hi.x,dy=an.y-hi.y,d=Math.hypot(dx,dy),h=Math.sqrt(L*L-d*d/4),kn={x:(hi.x+an.x)/2+dy/d*h,y:(hi.y+an.y)/2-dx/d*h};
+  const p=Array.from({length:33},()=>({x:0,y:0,v:0}));
+  [[11,sh],[13,{x:340,y:528}],[15,{x:430,y:532}],[23,hi],[25,kn],[27,an]].forEach(([i,z])=>{p[i]={...z,v:.9};p[i+1]={...z,v:.99}});
+  p[0]={x:165,y:482,v:.99};return p;
+}
+// Busca la elevación que da el ángulo de cadera pedido
+function lift(deg){let a=0,b=27;for(let i=0;i<22;i++){const m=(a+b)/2,p=lying(m);angle(p[12],p[24],p[26])<deg?a=m:b=m}return a}
+function bodyLying(c,p){
+  const ln=(a,b,w,col)=>{c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(p[a].x,p[a].y);c.lineTo(p[b].x,p[b].y);c.stroke()};
+  c.fillStyle='#0b7a4b';c.fillRect(0,0,900,640);c.fillStyle='#086039';c.fillRect(0,560,900,80);
+  c.lineCap='round';c.fillStyle='#ffd43b';c.fillRect(90,546,720,16);
+  c.strokeStyle='#fff';c.lineWidth=28;c.beginPath();c.moveTo(p[28].x+6,p[28].y+10);c.lineTo(p[28].x+52,p[28].y+10);c.stroke();
+  ln(12,24,72,'#fff');ln(26,28,44,'#14182b');ln(24,26,58,'#14182b');ln(12,14,28,'#dfe5fb');ln(14,16,24,'#f0b38c');
+  c.fillStyle='#f0b38c';c.beginPath();c.arc(p[0].x,p[0].y,44,0,7);c.fill();
+  c.fillStyle='#3a2118';c.beginPath();c.arc(p[0].x-6,p[0].y+4,44,Math.PI*.45,Math.PI*1.35);c.fill();
+}
 function bones(c,p,w){
-  const good=S&&S.phase==='down'&&S.k<=S.deep+4,ids=SIDE[S?.side||'der'];
+  const good=S&&S.phase==='down'&&(ex==='puente'?S.k>=S.deep-4:S.k<=S.deep+4),ids=SIDE[S?.side||'der'];
   c.lineCap='round';
   const line=(a,b,col,width)=>{if(p[a].v<.5||p[b].v<.5)return;c.strokeStyle=col;c.lineWidth=width;c.beginPath();c.moveTo(p[a].x,p[a].y);c.lineTo(p[b].x,p[b].y);c.stroke()};
-  const leanBad=S&&S.t>S.lean+3;
+  const leanBad=ex==='sentadilla'&&S&&S.t>S.lean+3;
   line(ids[0],ids[1],leanBad?'#ff5a3c':'#ffd43b',w);
   line(ids[1],ids[2],good?'#3ddc97':'#ffd43b',w);line(ids[2],ids[3],good?'#3ddc97':'#ffd43b',w);
   c.fillStyle='#fff';ids.forEach(i=>{if(p[i].v>=.5){c.beginPath();c.arc(p[i].x,p[i].y,w*1.1,0,7);c.fill()}});
@@ -289,8 +353,20 @@ function bones(c,p,w){
 /* ---------- Pantallas ---------- */
 const show=id=>{['s0','s1','s2','s3','s4','s5','s6'].forEach(s=>$(s).hidden=s!==id);scrollTo(0,0)};
 function labels(){
-  $('repsV').textContent=$('reps').value;$('deepV').textContent=$('deep').value+'°';$('leanV').textContent=$('lean').value+'°';
-  const k=+$('deep').value;body($('pose').getContext('2d'),figure(k,Math.min(+$('lean').value,(180-k)*.4)));
+  $('repsV').textContent=$('reps').value;$('deepV').textContent=$('deep').value+'°';$('leanV').textContent=$('lean').value+EX[ex].u;
+  const k=+$('deep').value,c=$('pose').getContext('2d');
+  if(ex==='puente')bodyLying(c,lying(lift(k)));else body(c,figure(k,Math.min(+$('lean').value,(180-k)*.4)));
+}
+function setup(id){
+  const x=EX[id];
+  if(ex!==id||!$('xName').dataset.ok){
+    ex=id;$('xName').dataset.ok=1;[$('pose').width,$('pose').height]=x.size;
+    for(const i of['deep','lean']){const e=$(i);[e.min,e.max,e.step]=x[i];e.value=x[i][3];$(i+'L').textContent=x[i+'L']}
+    $('xName').textContent=x.n;$('xHow').textContent=x.how;$('kL').textContent=x.k;$('tL').textContent=x.t;$('barT').textContent=x.bar;
+    $('xBack').href='#'+x.cat;$('xBack').textContent='Volver a '+CATS[x.cat].n;
+    document.querySelector('.pic').style.background=CATS[x.cat].b;
+  }
+  labels();show('s1');
 }
 ['reps','deep','lean'].forEach(i=>$(i).addEventListener('input',labels));
 function fail(m){stop();show('s1');$('err').textContent=m;$('err').hidden=false;$('cam').disabled=false}
@@ -307,15 +383,22 @@ function stop(){
 /* Demostración: 5 repeticiones, dos con errores a propósito */
 $('demo').onclick=()=>{
   stop();demo=true;begin();S.goal=5;$('nT').textContent=5;$('flip').hidden=true;
-  view.width=720;view.height=900;view.className='';
+  [view.width,view.height]=EX[ex].size;view.className='';const br=ex==='puente';
   const d=S.deep,ok=S.lean*.75,script=[[d-3,ok],[Math.min(d+22,136),ok*.8],[d-3,ok],[d-3,S.lean+14],[d-3,ok]];
+  const hi=lift(Math.min(175,d+2)),top=[hi,lift(d-14),hi,hi,hi],hold=S.lean+.4,len=br?hold+3.2:3.6;
   const t0=performance.now(),r=run;
   const loop=now=>{
     if(r!==run)return;
-    const t=(now-t0)/1000-1.8,i=Math.floor(t/3.6),u=t/3.6-i;
+    const t=(now-t0)/1000-(br?2.4:1.8),i=Math.floor(t/len),u=t/len-i;
     let k=174,l=3;
     if(t>0&&i<5){const e=u<.85?Math.min(1,Math.sin(u/.85*Math.PI)*1.12):0;k=174-(174-script[i][0])*e;l=3+(script[i][1]-3)*e}
-    const p=figure(k,l);body(ctx,p);if(!S.finished)step(p,now);bones(ctx,p,10);
+    let p;
+    if(br){
+      let a=0;
+      if(t>0&&i<5){const z=u*len,h=i===3?.2:hold,e=z<1.2?z/1.2:z<1.2+h?1:Math.max(0,1-(z-1.2-h)/1.2);a=top[i]*e*e*(3-2*e)}
+      p=lying(a);bodyLying(ctx,p);
+    }else{p=figure(k,l);body(ctx,p)}
+    if(!S.finished)step(p,now);bones(ctx,p,10);
     raf=requestAnimationFrame(loop);
   };
   raf=requestAnimationFrame(loop);
@@ -376,7 +459,7 @@ $('cam').onclick=async()=>{
   demo=false;$('cam').disabled=true;begin();$('flip').hidden=false;$('cue').textContent='Cargando el detector de postura';
   if(self.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(''));
   const mine=S;
-  try{await openCam();await load();if(S===mine&&!$('s2').hidden)$('cue').textContent='Ponte de perfil, de pie.'}
+  try{await openCam();await load();if(S===mine&&!$('s2').hidden)$('cue').textContent=EX[ex].start}
   catch(e){console.error(e);if(S===mine&&!$('s2').hidden)fail(explain(e))}
   $('cam').disabled=false;
 };
@@ -395,17 +478,17 @@ function finish(){
   const ok=S.reps.filter(r=>!r.bad.length).length;
   $('sum').textContent=S.reps.length?ok+' de '+S.reps.length+' repeticiones correctas':'No se registraron repeticiones';
   $('painMsg').hidden=!S.pain;$('pain').value=0;
-  $('bars').innerHTML=S.reps.map((r,i)=>`<div class="bar"><span>Rep. ${i+1}</span><div class="track"><i class="${r.bad.length?'bad':''}" style="width:${Math.max(4,Math.min(100,(180-r.min)/(180-S.deep)*85))}%"></i></div><b>${r.min}°</b></div><p class="why">${r.bad.length?r.bad.join(', '):'correcta'}</p>`).join('');
-  if(!demo&&!S.pain&&S.reps.length>=S.goal)mark('sentadilla',true);
+  $('bars').innerHTML=S.reps.map((r,i)=>`<div class="bar"><span>Rep. ${i+1}</span><div class="track"><i class="${r.bad.length?'bad':''}" style="width:${Math.max(4,Math.min(100,(ex==='puente'?(r.min-110)/(S.deep-110):(180-r.min)/(180-S.deep))*85))}%"></i></div><b>${r.min}°</b></div><p class="why">${r.bad.length?r.bad.join(', '):'correcta'}</p>`).join('');
+  if(!demo&&!S.pain&&S.reps.length>=S.goal)mark(ex,true);
   report();show('s3');
 }
 function report(){
   const pain=S.rated?$('pain').value+' de 10':'sin registrar';$('painV').textContent=pain;
   const c={};S.reps.forEach(r=>r.bad.forEach(b=>c[b]=(c[b]||0)+1));
-  $('rep').value=[demo?'DEMOSTRACIÓN (no son datos de un paciente)':null,'Sentadilla, '+new Date(S.t0).toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'}),
+  $('rep').value=[demo?'DEMOSTRACIÓN (no son datos de un paciente)':null,EX[ex].n+', '+new Date(S.t0).toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'}),
     `Repeticiones: ${S.reps.length} de ${S.goal}`,`Correctas: ${S.reps.filter(r=>!r.bad.length).length}`,
-    `Meta: rodilla ${S.deep}°, tronco hasta ${S.lean}°`,
-    S.reps.length?'Rodilla por repetición: '+S.reps.map(r=>r.min+'°').join(', '):null,
+    ex==='puente'?`Meta: cadera ${S.deep}°, ${S.lean} s arriba`:`Meta: rodilla ${S.deep}°, tronco hasta ${S.lean}°`,
+    S.reps.length?EX[ex].k+' por repetición: '+S.reps.map(r=>r.min+'°').join(', '):null,
     'Por corregir: '+(Object.entries(c).map(([a,b])=>`${a} (${b})`).join(', ')||'nada registrado'),
     `Dolor: ${pain}`,S.pain?'Paró porque sintió dolor.':null,`Duración: ${S.secs} s`].filter(x=>x!==null).join('\n');
 }
@@ -449,8 +532,8 @@ const CATS={
       ['Manos en el pecho','Apoya las manos sobre el pecho y respira a tu ritmo.',60],
       ['Manos en el abdomen','Baja las manos al abdomen y siente cómo se mueve al respirar.',60],
       ['Regresa','Mueve los dedos, abre los ojos y levántate sin prisa.',20]]}]},
-  pilates:{n:'Pilates',b:'#0b7a4b',c:'#fff',t:'Movimientos en colchoneta, con control y respiración.',items:[
-    {id:'puente',n:'Puente en colchoneta',d:'Trabaja glúteos y control de la espalda.',w:'Muévete sin dolor. Si aparece, detente.',pasos:[
+  pilates:{n:'Pilates',b:'#0b7a4b',c:'#fff',t:'Movimientos en colchoneta. La cámara puede corregirte, o puedes seguir la guía con voz.',items:[
+    {id:'puente',n:'Puente en colchoneta',both:true,d:'Trabaja glúteos y control de la espalda.',w:'Muévete sin dolor. Si aparece, detente.',pasos:[
       ['Prepárate','Acuéstate boca arriba, con las rodillas dobladas y los pies apoyados.',20],
       ['Respira','Toma aire por la nariz y suéltalo despacio por la boca.',25],
       ['Primera serie','Al soltar el aire sube la cadera. Al tomar aire, baja despacio.',45],
@@ -486,27 +569,60 @@ function category(k){
   const c=CATS[k];$('cArt').style.setProperty('--b',c.b);$('cArt').innerHTML=ART[k];$('cName').textContent=c.n;$('cTxt').textContent=c.t;
   $('cList').innerHTML=c.items.map(it=>`<div class="item"><h2>${it.n}</h2>`+(it.plan?planHtml(it):`<p>${it.d}${it.pasos?' Dura unos '+mins(it)+'.':''}</p>`
     +(it.pasos?`<ol>${it.pasos.map(p=>`<li>${p[0]}</li>`).join('')}</ol>`:'')+(it.w?`<p class="warn">${it.w}</p>`:'')
-    +`<button class="main" data-start="${it.id}">${it.cam?'Abrir ejercicio':'Empezar'}</button>`)+'</div>').join('');
+    +(it.both?`<div class="row"><button class="main" data-cam="${it.id}">Con cámara</button><button data-start="${it.id}">Solo guía con voz</button></div>`
+      :`<button class="main" data-start="${it.id}">${it.cam?'Abrir ejercicio':'Empezar'}</button>`))+'</div>').join('');
   show('s4');
 }
 $('cList').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.go){const x=find(b.dataset.go);go(x.cam?x.id:x.cat)}
+  if(b.dataset.cam)go(b.dataset.cam);
   if(b.dataset.start){const x=find(b.dataset.start);x.cam?go(x.id):guide(x)}
 });
 $('cList').addEventListener('change',e=>{if(e.target.dataset.do){mark(e.target.dataset.do,e.target.checked);const y=scrollY;category('tratamientos');scrollTo(0,y)}});
 
+/* Dibujos con movimiento para las guías. t: segundos, i: paso */
+const g=(x,y,d)=>`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">${d}</g>`;
+const wave=(t,s)=>(1-Math.cos(t/s*2*Math.PI))/2;
+const MOVE={
+  terapias(t,i){
+    const arm=l('M20 172L82 160',62,'#fff')+l('M82 160L226 130',42,sk)+l('M226 130L276 124',32,sk)+l('M272 114L302 108M274 124L306 122M272 134L302 137',11,sk);
+    let x=0,y=0;
+    if(i===1||i===3){const u=wave(t,6);x=48-128*u;y=-10+27*u}
+    if(i===2||i===4){x=-20+13*Math.cos(t*2.1);y=6+8*Math.sin(t*2.1)}
+    const hand=l('M246 -34L212 44',50,'#ffd43b')+l('M210 48L184 92',34,'#c9825a')+l('M176 94L150 122M187 98L170 126M198 98L190 124',13,'#c9825a');
+    const d=arm+(i===0||i===5?'':g(x,y,hand));
+    return i>=3&&i<5?`<g transform="translate(320 0) scale(-1 1)">${d}</g>`:d;
+  },
+  reiki(t,i){
+    const b=wave(t,8),low=i===2?36:0,y=-3*b;
+    const hands=i===0||i===3?'M104 136L92 170M216 136L228 170':`M104 136L150 ${110+low}M216 136L170 ${120+low}`;
+    return `<circle cx="160" cy="${112+low}" r="${62+38*b}" fill="#fff" opacity=".16"/>`+l('M88 190L190 180M232 190L130 180',30,dk)
+      +g(0,y,l('M160 100L160 150',66+5*b,'#fff')+l('M160 60L160 76',20,sk)+o(160,44,25,sk)+`<path d="M134 44a26 26 0 0 1 52 0q-26-16-52 0" fill="#3a2118"/>`+l('M128 94L104 136',22,'#e6defa')+l('M192 94L216 136',22,'#e6defa')+l(hands,17,sk));
+  },
+  pilates(t,i){
+    const p=lying(i===2||i===4?26*wave(t,7):0),q=j=>`${(p[j].x*.4-28).toFixed(1)} ${(p[j].y*.4-14).toFixed(1)}`,b=i===1||i===3?wave(t,6):0;
+    return l('M20 214L296 214',9,'#ffd43b')+l(`M${q(28)}l18 4`,13,'#fff')+l(`M${q(12)}L${q(24)}`,30+5*b,'#fff')+l(`M${q(24)}L${q(26)}L${q(28)}`,23,dk)+l(`M${q(12)}L${q(14)}L${q(16)}`,11,sk)
+      +o(38,179,18,sk)+`<path d="M22 188a18 18 0 0 1 21-26q-13 12-9 34a18 18 0 0 1-12-8" fill="#3a2118"/>`;
+  }
+};
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function animate(){
+  if(!G||still)return;
+  if(!G.paused){const n=performance.now();G.mt+=Math.min(.1,(n-G.ml)/1000);G.ml=n;$('gArt').firstChild.innerHTML=MOVE[G.it.cat](G.mt,G.i)}else G.ml=performance.now();
+  raf=requestAnimationFrame(animate);
+}
 /* Actividad guiada con tiempo */
 let G=null;
 function guide(it){
   stop();G={it,i:-1,paused:false,left:0,timer:0};
   $('gArt').style.setProperty('--b',CATS[it.cat].b);$('gArt').innerHTML=ART[it.cat];show('s5');
   const g=G;navigator.wakeLock?.request('screen').then(x=>{if(G===g)lock=x;else x.release()}).catch(()=>{});
-  G.timer=setInterval(tick,200);G.last=performance.now();next();
+  G.timer=setInterval(tick,200);G.last=G.ml=performance.now();G.mt=0;next();raf=requestAnimationFrame(animate);
 }
 function next(){
   if(++G.i>=G.it.pasos.length)return endGuide(false);
-  const [t,x,s]=G.it.pasos[G.i];G.left=s;G.last=performance.now();
+  const [t,x,s]=G.it.pasos[G.i];G.left=s;G.last=performance.now();G.mt=0;
   $('gPos').textContent=`${G.it.n}. Paso ${G.i+1} de ${G.it.pasos.length}`;$('gStep').textContent=t;$('gTxt').textContent=x;
   $('gNext').textContent=G.i===G.it.pasos.length-1?'Terminar':'Siguiente';
   if(G.paused)pause();say(t+'. '+x,true);clock();
@@ -526,11 +642,11 @@ $('gPause').onclick=pause;$('gNext').onclick=next;$('gHurt').onclick=()=>endGuid
 /* Navegación: el botón Atrás del celular también funciona */
 function route(){
   const h=location.hash.slice(1);quit();stop();$('err').hidden=true;
-  if(CATS[h])category(h);else show(h==='sentadilla'?'s1':'s0');
+  if(CATS[h])category(h);else EX[h]?setup(h):show('s0');
 }
 const go=h=>{if(location.hash==='#'+h)route();else location.hash=h};
 addEventListener('hashchange',route);
-labels();route();
+route();
 }
 </script>
 </body>
