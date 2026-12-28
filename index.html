@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sentadilla guiada</title>
-<meta name="claude:search" content="Prototipo de ejercicio guiado con la cámara para fisioterapia. Cuenta sentadillas, mide el ángulo de la rodilla y del tronco, corrige por voz y prepara un reporte para la fisioterapeuta. Incluye una demostración sin cámara.">
+<title>Fisioterapia asistida</title>
+<meta name="description" content="Terapias, reiki, pilates, tratamientos y ejercicios guiados para continuar en casa o de viaje.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
 <style>
 :root{--bg:#fff;--ink:#14182b;--soft:#e8ecfb;--blue:#2443c4;--hot:#d9371e;--ok:#0b7a4b;--mute:#525a75}
@@ -53,13 +53,74 @@ textarea{width:100%;min-height:210px;font:16px/1.45 Figtree,system-ui,sans-serif
 .side{padding:14px 18px;gap:12px}.top{display:flex;justify-content:space-between;align-items:center}
 .count{font-size:68px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.home{max-width:none;padding:26px 16px 30px}
+.home>*{max-width:1200px;margin-inline:auto}
+.home>p{font-size:19px;margin-bottom:20px;max-width:1200px}
+.tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.tiles a{grid-column:span 2;border-radius:18px;padding:12px 18px 18px;text-decoration:none;color:var(--c);background:var(--b)}
+.tiles a:nth-child(n+4){grid-column:span 3}
+.tiles svg{display:block;width:100%;height:clamp(110px,22dvh,220px)}
+.tiles strong{display:block;font-size:25px;line-height:1.15;font-weight:800}
+a:focus-visible{outline:3px solid #14182b;outline-offset:3px}
+.back{display:inline-flex;align-items:center;min-height:44px;color:var(--blue);font-weight:600}
+.cat{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);min-height:100dvh}
+.art{background:var(--b);display:grid;place-items:center;padding:20px}
+.art svg{width:100%;max-width:560px;max-height:70dvh}
+.item{border-top:2px solid var(--soft);padding:18px 0}
+.item ol{padding-left:22px;margin:0 0 14px}
+.warn{background:#fff3d6;padding:10px 14px;border-radius:10px;max-width:none}
+.live .art{padding:0;align-content:center}
+#left{font-size:clamp(64px,13vw,130px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+#gStep{font-size:clamp(24px,4vw,34px);margin:0}#gTxt{font-size:20px;margin:0}
+.todo{display:flex;gap:10px;align-items:center;border-top:2px solid var(--soft);padding:10px 0}
+.todo label{flex:1;display:flex;gap:12px;align-items:center;min-height:48px;cursor:pointer}
+.todo input{width:28px;height:28px;flex:none;accent-color:var(--ok)}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;text-align:center;font-size:14px;margin:6px 0 16px}
+.week i{display:block;height:56px;background:var(--soft);border-radius:8px;position:relative;overflow:hidden}
+.week u{position:absolute;inset:auto 0 0;background:var(--ok)}
+@media(max-width:760px){
+.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tiles a,.tiles a:nth-child(n+4){grid-column:span 1;padding:8px 14px 16px}.tiles a:last-child{grid-column:span 2}
+.tiles svg{height:120px}.tiles strong{font-size:20px}
+.cat{grid-template-columns:minmax(0,1fr);align-content:start}.art svg{max-height:30dvh}.live .art svg{max-height:38dvh}}
 </style>
 </head>
 <body>
 
-<section id="s1" class="setup">
+<section id="s0" class="home">
+  <h1>Fisioterapia asistida</h1>
+  <p>Continúa tu proceso en casa o de viaje.</p>
+  <nav class="tiles" id="tiles"></nav>
+  <p class="small" style="margin-top:18px">Los contenidos son ejemplos. La fisioterapeuta debe revisarlos antes de usarlos con pacientes.</p>
+</section>
+
+<section id="s4" class="cat" hidden>
+  <div class="art" id="cArt"></div>
+  <div class="pad"><a class="back" href="#inicio">Volver al menú</a><h1 id="cName"></h1><p id="cTxt"></p><div id="cList"></div></div>
+</section>
+
+<section id="s5" class="live" hidden>
+  <div class="art" id="gArt"></div>
+  <div class="side">
+    <p id="gPos" style="margin:0"></p>
+    <h2 id="gStep" aria-live="polite"></h2><p id="gTxt"></p>
+    <div id="left"></div>
+    <div class="row">
+      <button class="main" id="gPause">Pausar</button><button id="gNext">Siguiente</button>
+      <button id="gVoice">Voz: sí</button><button class="stop" id="gHurt">Me duele, parar</button>
+    </div>
+  </div>
+</section>
+
+<section id="s6" hidden>
+  <div class="pad"><h1 id="eT"></h1><p id="eP"></p>
+  <div class="row" style="max-width:520px"><button class="main" id="eAgain">Repetir</button><button id="eHome">Volver al menú</button></div></div>
+</section>
+
+<section id="s1" class="setup" hidden>
   <div class="pic"><canvas id="pose" width="720" height="900" role="img" aria-label="Figura de perfil que muestra la profundidad elegida de la sentadilla"></canvas></div>
   <div class="pad">
+    <a class="back" href="#ejercicios">Volver a Ejercicios</a>
     <h1>Sentadilla guiada</h1>
     <p>La cámara mide tus ángulos, cuenta las repeticiones y te corrige por voz.</p>
     <label for="reps">Repeticiones <b id="repsV"></b></label>
@@ -110,6 +171,7 @@ textarea{width:100%;min-height:210px;font:16px/1.45 Figtree,system-ui,sans-serif
     <div class="row" style="margin-top:12px">
       <button class="main" id="copy">Copiar reporte</button>
       <button id="again">Hacer otra serie</button>
+      <button id="toMenu">Volver al menú</button>
     </div>
     <p class="small" style="margin-top:14px">Prototipo de apoyo. Los ángulos son aproximados y no reemplazan la evaluación de una fisioterapeuta.</p>
   </div>
@@ -181,7 +243,9 @@ function lose(now,msg){
 }
 function cue(text,cls,now,force){
   if(!force&&now-(S.said[text]??-1e9)<3500)return;
-  S.said[text]=now;$('cue').textContent=text;$('cue').className=cls;
+  S.said[text]=now;$('cue').textContent=text;$('cue').className=cls;say(text,force);
+}
+function say(text,force){
   if(voiceOn&&self.speechSynthesis){
     if(force)speechSynthesis.cancel();else if(speechSynthesis.speaking)return;
     const u=new SpeechSynthesisUtterance(text);u.lang='es-CO';
@@ -223,7 +287,7 @@ function bones(c,p,w){
 }
 
 /* ---------- Pantallas ---------- */
-const show=id=>{['s1','s2','s3'].forEach(s=>$(s).hidden=s!==id);scrollTo(0,0)};
+const show=id=>{['s0','s1','s2','s3','s4','s5','s6'].forEach(s=>$(s).hidden=s!==id);scrollTo(0,0)};
 function labels(){
   $('repsV').textContent=$('reps').value;$('deepV').textContent=$('deep').value+'°';$('leanV').textContent=$('lean').value+'°';
   const k=+$('deep').value;body($('pose').getContext('2d'),figure(k,Math.min(+$('lean').value,(180-k)*.4)));
@@ -317,7 +381,11 @@ $('cam').onclick=async()=>{
   $('cam').disabled=false;
 };
 $('flip').onclick=async()=>{facing=facing==='user'?'environment':'user';S.phase='wait';S.ready=0;S.k=S.t=null;try{await openCam()}catch(e){fail(explain(e))}};
-$('voice').onclick=()=>{voiceOn=!voiceOn;$('voice').textContent='Voz: '+(voiceOn?'sí':'no');$('voice').setAttribute('aria-pressed',voiceOn);if(!voiceOn&&self.speechSynthesis)speechSynthesis.cancel()};
+function setVoice(){
+  voiceOn=!voiceOn;['voice','gVoice'].forEach(i=>{$(i).textContent='Voz: '+(voiceOn?'sí':'no');$(i).setAttribute('aria-pressed',voiceOn)});
+  if(!voiceOn&&self.speechSynthesis)speechSynthesis.cancel();
+}
+$('voice').onclick=$('gVoice').onclick=setVoice;
 $('end').onclick=()=>finish();
 $('hurt').onclick=()=>{S.pain=true;finish()};
 
@@ -328,6 +396,7 @@ function finish(){
   $('sum').textContent=S.reps.length?ok+' de '+S.reps.length+' repeticiones correctas':'No se registraron repeticiones';
   $('painMsg').hidden=!S.pain;$('pain').value=0;
   $('bars').innerHTML=S.reps.map((r,i)=>`<div class="bar"><span>Rep. ${i+1}</span><div class="track"><i class="${r.bad.length?'bad':''}" style="width:${Math.max(4,Math.min(100,(180-r.min)/(180-S.deep)*85))}%"></i></div><b>${r.min}°</b></div><p class="why">${r.bad.length?r.bad.join(', '):'correcta'}</p>`).join('');
+  if(!demo&&!S.pain&&S.reps.length>=S.goal)mark('sentadilla',true);
   report();show('s3');
 }
 function report(){
@@ -347,8 +416,121 @@ $('copy').onclick=async()=>{
   setTimeout(()=>$('copy').textContent='Copiar reporte',2500);
 };
 $('again').onclick=()=>show('s1');
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream&&!$('s2').hidden)finish()});
-labels();
+$('toMenu').onclick=$('eHome').onclick=()=>go('inicio');
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;if(stream&&!$('s2').hidden)finish();if(G&&!G.paused)pause()});
+
+/* ---------- Dibujos del menú ---------- */
+const sk='#f0b38c',dk='#14182b';
+const l=(d,w,c)=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const o=(x,y,q,c)=>`<circle cx="${x}" cy="${y}" r="${q}" fill="${c}"/>`;
+const svg=x=>`<svg viewBox="0 0 320 220" aria-hidden="true">${x}</svg>`;
+const ART={
+  terapias:svg(l('M20 172L82 160',62,'#fff')+l('M82 160L226 130',42,sk)+l('M226 130L276 124',32,sk)+l('M272 114L302 108M274 124L306 122M272 134L302 137',11,sk)+l('M236 6L212 44',50,'#ffd43b')+l('M210 48L184 92',34,'#c9825a')+l('M176 94L150 122M187 98L170 126M198 98L190 124',13,'#c9825a')),
+  reiki:svg(l('M88 190L190 180M232 190L130 180',30,dk)+l('M160 100L160 150',66,'#fff')+l('M160 60L160 76',20,sk)+o(160,44,25,sk)+`<path d="M134 44a26 26 0 0 1 52 0q-26-16-52 0" fill="#3a2118"/>`+l('M128 94L104 136',22,'#e6defa')+l('M192 94L216 136',22,'#e6defa')+l('M104 136L150 110M216 136L170 120',17,sk)),
+  pilates:svg(l('M24 202L296 202',10,'#ffd43b')+l('M88 176L172 124',42,'#fff')+l('M172 126L236 92L246 178',30,dk)+l('M246 188L270 188',16,'#fff')+l('M92 184L172 188',14,sk)+o(56,170,22,sk)+`<path d="M34 172a22 22 0 0 1 32-22q-14 16-16 40a22 22 0 0 1-16-18" fill="#3a2118"/>`),
+  tratamientos:svg(l('M128 62V34H192V62',12,dk)+`<rect x="62" y="60" width="196" height="138" rx="18" fill="#2443c4"/><rect x="104" y="80" width="112" height="98" rx="8" fill="#fff"/>`+l('M116 102L122 108L132 96M116 128L122 134L132 122',6,'#0b7a4b')+l('M146 102L200 102M146 128L200 128M146 154L186 154',6,'#9aa6d8')+`<rect x="116" y="147" width="15" height="15" rx="3" fill="none" stroke="#9aa6d8" stroke-width="4"/>`),
+  ejercicios:svg(l('M60 206L260 206',8,'#1a329b')+l('M150 194L176 194',14,dk)+l('M150 188L174 146',19,sk)+l('M174 146L124 116',30,dk)+l('M124 112L152 58',38,'#fff')+o(172,28,20,sk)+`<path d="M152 27a20 20 0 0 1 37-10q-18 1-35 17z" fill="#3a2118"/>`+l('M154 62L190 72L226 68',14,sk)+l('M152 58L124 114L174 146L150 188',5,'#ffd43b')+o(152,58,6,'#fff')+o(124,114,6,'#fff')+o(174,146,6,'#fff')+o(150,188,6,'#fff'))
+};
+
+/* ---------- Contenido: para agregar más, copia un bloque dentro de items ----------
+   pasos: [título, instrucción, segundos] */
+const CATS={
+  terapias:{n:'Terapias',b:'#d9371e',c:'#fff',t:'Técnicas suaves que puedes hacer entre una sesión y otra.',items:[
+    {id:'antebrazo',n:'Automasaje de antebrazo',d:'Inspirado en el masaje Tui na.',w:'No lo hagas sobre heridas, moretones, hinchazón o zonas adormecidas.',pasos:[
+      ['Prepárate','Siéntate y apoya un antebrazo sobre la mesa, con la palma hacia arriba.',15],
+      ['Desliza','Con la otra mano, desliza suavemente desde la muñeca hasta el codo.',40],
+      ['Círculos','Haz círculos lentos con el pulgar. La presión debe ser cómoda.',40],
+      ['Cambia de brazo','Desliza desde la muñeca hasta el codo en el otro antebrazo.',40],
+      ['Círculos','Haz círculos lentos con el pulgar en este antebrazo.',40],
+      ['Termina','Suelta los hombros y abre y cierra las manos despacio.',15]]}]},
+  reiki:{n:'Reiki',b:'#5b3aa8',c:'#fff',t:'Un momento guiado de calma y descanso.',items:[
+    {id:'calma',n:'Pausa de calma',d:'Respiración tranquila con las manos sobre el cuerpo.',w:'Es una práctica de bienestar. No reemplaza un tratamiento.',pasos:[
+      ['Acomódate','Siéntate en un lugar tranquilo y relaja los hombros.',20],
+      ['Manos en el pecho','Apoya las manos sobre el pecho y respira a tu ritmo.',60],
+      ['Manos en el abdomen','Baja las manos al abdomen y siente cómo se mueve al respirar.',60],
+      ['Regresa','Mueve los dedos, abre los ojos y levántate sin prisa.',20]]}]},
+  pilates:{n:'Pilates',b:'#0b7a4b',c:'#fff',t:'Movimientos en colchoneta, con control y respiración.',items:[
+    {id:'puente',n:'Puente en colchoneta',d:'Trabaja glúteos y control de la espalda.',w:'Muévete sin dolor. Si aparece, detente.',pasos:[
+      ['Prepárate','Acuéstate boca arriba, con las rodillas dobladas y los pies apoyados.',20],
+      ['Respira','Toma aire por la nariz y suéltalo despacio por la boca.',25],
+      ['Primera serie','Al soltar el aire sube la cadera. Al tomar aire, baja despacio.',45],
+      ['Descansa','Deja la espalda apoyada y respira.',25],
+      ['Segunda serie','Repite. Sube la cadera sin arquear la espalda.',45],
+      ['Termina','Apoya la espalda. Gira de lado para levantarte.',20]]}]},
+  tratamientos:{n:'Tratamientos',b:'#f2a71b',c:'#14182b',t:'Planes que reúnen varias actividades para seguir el proceso.',items:[
+    {id:'viaje',n:'Plan de viaje',plan:['antebrazo','puente','sentadilla']}]},
+  ejercicios:{n:'Ejercicios',b:'#2443c4',c:'#fff',t:'La cámara observa el movimiento y te corrige por voz.',items:[
+    {id:'sentadilla',n:'Sentadilla guiada',d:'Cuenta repeticiones, mide rodilla y tronco, y prepara un reporte.',cam:true}]}
+};
+const find=id=>{for(const k in CATS){const it=CATS[k].items.find(i=>i.id===id);if(it)return{...it,cat:k}}};
+const mins=it=>Math.max(1,Math.round(it.pasos.reduce((a,p)=>a+p[2],0)/60))+' min';
+
+/* Registro de actividades hechas: solo en este dispositivo */
+const day=(n=0)=>{const d=new Date();d.setDate(d.getDate()-n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+let DONE={};try{DONE=JSON.parse(localStorage.getItem('fisio-hecho'))||{}}catch(_){}
+function mark(id,on){
+  const s=new Set(DONE[day()]||[]);on?s.add(id):s.delete(id);DONE[day()]=[...s];
+  try{localStorage.setItem('fisio-hecho',JSON.stringify(DONE))}catch(_){}
+}
+
+$('tiles').innerHTML=Object.entries(CATS).map(([k,c])=>`<a href="#${k}" style="--b:${c.b};--c:${c.c}">${ART[k]}<strong>${c.n}</strong></a>`).join('');
+function planHtml(it){
+  const has=(d,i)=>(DONE[d]||[]).includes(i);
+  const wk=[6,5,4,3,2,1,0].map(n=>{const d=new Date();d.setDate(d.getDate()-n);const q=it.plan.filter(i=>has(day(n),i)).length;
+    return`<div><i><u style="height:${q/it.plan.length*100}%"></u></i>${n?d.toLocaleDateString('es-CO',{weekday:'short'}):'Hoy'}<br>${q}/${it.plan.length}</div>`}).join('');
+  return`<p>Tres actividades para hacer hoy, estés donde estés.</p>`+it.plan.map(i=>{const x=find(i);
+    return`<div class="todo"><label><input type="checkbox" data-do="${i}" ${has(day(),i)?'checked':''}>${x.n}</label><button data-go="${i}" aria-label="Abrir ${x.n}">Abrir</button></div>`}).join('')
+    +`<h2 style="margin-top:22px">Últimos 7 días</h2><div class="week">${wk}</div><p class="small">El avance se guarda solo en este dispositivo.</p>`;
+}
+function category(k){
+  const c=CATS[k];$('cArt').style.setProperty('--b',c.b);$('cArt').innerHTML=ART[k];$('cName').textContent=c.n;$('cTxt').textContent=c.t;
+  $('cList').innerHTML=c.items.map(it=>`<div class="item"><h2>${it.n}</h2>`+(it.plan?planHtml(it):`<p>${it.d}${it.pasos?' Dura unos '+mins(it)+'.':''}</p>`
+    +(it.pasos?`<ol>${it.pasos.map(p=>`<li>${p[0]}</li>`).join('')}</ol>`:'')+(it.w?`<p class="warn">${it.w}</p>`:'')
+    +`<button class="main" data-start="${it.id}">${it.cam?'Abrir ejercicio':'Empezar'}</button>`)+'</div>').join('');
+  show('s4');
+}
+$('cList').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.go){const x=find(b.dataset.go);go(x.cam?x.id:x.cat)}
+  if(b.dataset.start){const x=find(b.dataset.start);x.cam?go(x.id):guide(x)}
+});
+$('cList').addEventListener('change',e=>{if(e.target.dataset.do){mark(e.target.dataset.do,e.target.checked);const y=scrollY;category('tratamientos');scrollTo(0,y)}});
+
+/* Actividad guiada con tiempo */
+let G=null;
+function guide(it){
+  stop();G={it,i:-1,paused:false,left:0,timer:0};
+  $('gArt').style.setProperty('--b',CATS[it.cat].b);$('gArt').innerHTML=ART[it.cat];show('s5');
+  const g=G;navigator.wakeLock?.request('screen').then(x=>{if(G===g)lock=x;else x.release()}).catch(()=>{});
+  G.timer=setInterval(tick,200);G.last=performance.now();next();
+}
+function next(){
+  if(++G.i>=G.it.pasos.length)return endGuide(false);
+  const [t,x,s]=G.it.pasos[G.i];G.left=s;G.last=performance.now();
+  $('gPos').textContent=`${G.it.n}. Paso ${G.i+1} de ${G.it.pasos.length}`;$('gStep').textContent=t;$('gTxt').textContent=x;
+  $('gNext').textContent=G.i===G.it.pasos.length-1?'Terminar':'Siguiente';
+  if(G.paused)pause();say(t+'. '+x,true);clock();
+}
+const clock=()=>{const n=Math.max(0,Math.ceil(G.left));$('left').textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0')};
+function tick(){const n=performance.now();if(!G.paused){G.left-=(n-G.last)/1000;clock()}G.last=n;if(G.left<=0)next()}
+function pause(){G.paused=!G.paused;$('gPause').textContent=G.paused?'Continuar':'Pausar';if(G.paused&&self.speechSynthesis)speechSynthesis.cancel()}
+function quit(){if(G){clearInterval(G.timer);G=null;$('gPause').textContent='Pausar';if(self.speechSynthesis)speechSynthesis.cancel()}}
+function endGuide(pain){
+  const it=G.it;quit();stop();if(!pain){mark(it.id,true);say('Terminaste. Muy bien.',true)}
+  $('eT').textContent=pain?'Detuviste la actividad':'Terminaste';
+  $('eP').textContent=pain?'Descansa y cuéntale a tu fisioterapeuta antes de seguir.':'Quedó registrado hoy: '+it.n+'.';
+  $('eAgain').hidden=pain;$('eAgain').onclick=()=>guide(it);show('s6');
+}
+$('gPause').onclick=pause;$('gNext').onclick=next;$('gHurt').onclick=()=>endGuide(true);
+
+/* Navegación: el botón Atrás del celular también funciona */
+function route(){
+  const h=location.hash.slice(1);quit();stop();$('err').hidden=true;
+  if(CATS[h])category(h);else show(h==='sentadilla'?'s1':'s0');
+}
+const go=h=>{if(location.hash==='#'+h)route();else location.hash=h};
+addEventListener('hashchange',route);
+labels();route();
 }
 </script>
 </body>
