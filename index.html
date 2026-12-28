@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sentadilla guiada</title>
+<meta name="claude:search" content="Prototipo de ejercicio guiado con la cámara para fisioterapia. Cuenta sentadillas, mide el ángulo de la rodilla y del tronco, corrige por voz y prepara un reporte para la fisioterapeuta. Incluye una demostración sin cámara.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{--bg:#fff;--ink:#14182b;--soft:#e8ecfb;--blue:#2443c4;--hot:#d9371e;--ok:#0b7a4b;--mute:#525a75}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1{font-size:clamp(34px,8vw,50px);line-height:1.05;margin:0 0 10px;font-weight:800}
+h2{font-size:26px;line-height:1.15;margin:0 0 12px}
+p{margin:0 0 14px;max-width:62ch}
+button{font:600 17px Figtree,system-ui,sans-serif;min-height:50px;padding:10px 20px;border:2px solid var(--blue);border-radius:12px;background:#fff;color:var(--blue);cursor:pointer}
+button.main{background:var(--blue);color:#fff}
+button.stop{border-color:var(--hot);color:var(--hot)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #f2a71b;outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--blue);margin:0}
+label{display:block;font-weight:600}
+label b{float:right;color:var(--blue)}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.row button{flex:1 1 180px}
+.small{font-size:15px;color:var(--mute)}
+section{max-width:1100px;margin:auto}
+[hidden]{display:none!important}
+.setup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.pic{background:var(--blue)}
+.pic canvas{display:block;width:100%;height:100%;max-height:640px;object-fit:contain}
+.pad{padding:26px 22px}
+.err{background:#fde9e5;color:#8d1f0d;padding:12px 14px;border-radius:10px}
+.live{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);background:#0d1230;color:#fff;max-width:none;min-height:100dvh}
+.stage{position:relative}
+.stage canvas{display:block;width:100%;height:100dvh;object-fit:contain}
+.mirror{transform:scaleX(-1)}
+#cue{position:absolute;left:12px;right:12px;bottom:12px;padding:14px 16px;border-radius:12px;background:var(--blue);color:#fff;font-size:22px;font-weight:800;line-height:1.2;text-align:center}
+#cue.bad{background:var(--hot)}#cue.good{background:var(--ok)}
+.side{padding:22px;display:flex;flex-direction:column;justify-content:center;gap:16px}
+.count{font-size:clamp(64px,15vw,150px);font-weight:800;line-height:.9}
+.count span{font-size:.35em;font-weight:600;color:#b9c4f5}
+.nums{display:flex;gap:24px}.nums b{display:block;font-size:28px;line-height:1.1}
+.bar{display:grid;grid-template-columns:62px minmax(0,1fr) 54px;gap:10px;align-items:center;margin:0 0 4px}
+.track{height:24px;background:var(--soft);border-radius:6px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--ok)}.track i.bad{background:var(--hot)}
+.why{margin:0 0 10px 72px;font-size:15px;color:var(--mute)}
+textarea{width:100%;min-height:210px;font:16px/1.45 Figtree,system-ui,sans-serif;padding:12px;border:2px solid #c5cdee;border-radius:10px;color:var(--ink);background:#fff}
+.done{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:760px){
+.setup,.done,.live{grid-template-columns:minmax(0,1fr)}
+.pic canvas{max-height:46dvh}
+.live{align-content:start}.stage canvas{height:62dvh}
+.side{padding:14px 18px;gap:12px}.top{display:flex;justify-content:space-between;align-items:center}
+.count{font-size:68px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<section id="s1" class="setup">
+  <div class="pic"><canvas id="pose" width="720" height="900" role="img" aria-label="Figura de perfil que muestra la profundidad elegida de la sentadilla"></canvas></div>
+  <div class="pad">
+    <h1>Sentadilla guiada</h1>
+    <p>La cámara mide tus ángulos, cuenta las repeticiones y te corrige por voz.</p>
+    <label for="reps">Repeticiones <b id="repsV"></b></label>
+    <input type="range" id="reps" min="3" max="20" value="8">
+    <label for="deep">Profundidad: ángulo de rodilla <b id="deepV"></b></label>
+    <input type="range" id="deep" min="70" max="135" step="5" value="100">
+    <label for="lean">Inclinación máxima del tronco <b id="leanV"></b></label>
+    <input type="range" id="lean" min="25" max="65" step="5" value="45">
+    <p class="small">Los valores iniciales son de ejemplo. La fisioterapeuta define los de cada paciente.</p>
+    <p class="err" id="err" role="alert" hidden></p>
+    <div class="row">
+      <button class="main" id="cam">Usar mi cámara</button>
+      <button id="demo">Ver demostración</button>
+    </div>
+    <p class="small" style="margin-top:14px">Apoya el celular a la altura de la cadera, a unos 2 o 3 metros. Ponte de perfil, con todo el cuerpo visible. Ten una silla cerca para apoyarte. El video se analiza en tu dispositivo: esta página no lo graba ni lo envía.</p>
+  </div>
+</section>
+
+<section id="s2" class="live" hidden>
+  <div class="stage"><canvas id="view" width="720" height="900"></canvas><div id="cue" aria-live="polite">Preparando</div></div>
+  <div class="side">
+    <div class="top">
+      <div class="count"><b id="n">0</b> <span>de <b id="nT"></b></span></div>
+      <div class="nums"><div>Rodilla<b id="kA">–</b></div><div>Tronco<b id="tA">–</b></div></div>
+    </div>
+    <div class="row">
+      <button id="voice" aria-pressed="true">Voz: sí</button>
+      <button id="flip">Cambiar cámara</button>
+      <button id="end">Terminar</button>
+      <button class="stop" id="hurt">Me duele, parar</button>
+    </div>
+  </div>
+</section>
+
+<section id="s3" class="done" hidden>
+  <div class="pad">
+    <h1 id="sum"></h1>
+    <p id="painMsg" class="err" hidden>Detén el ejercicio y cuéntale a tu fisioterapeuta antes de seguir.</p>
+    <h2>Rodilla más flexionada en cada repetición</h2>
+    <div id="bars"></div>
+  </div>
+  <div class="pad">
+    <h2>Reporte para la fisioterapeuta</h2>
+    <label for="pain">Dolor, de 0 a 10 <b id="painV"></b></label>
+    <input type="range" id="pain" min="0" max="10" value="0">
+    <label for="rep" class="small">Texto del reporte</label>
+    <textarea id="rep" readonly></textarea>
+    <div class="row" style="margin-top:12px">
+      <button class="main" id="copy">Copiar reporte</button>
+      <button id="again">Hacer otra serie</button>
+    </div>
+    <p class="small" style="margin-top:14px">Prototipo de apoyo. Los ángulos son aproximados y no reemplazan la evaluación de una fisioterapeuta.</p>
+  </div>
+</section>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const LIB=['https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14','https://unpkg.com/@mediapipe/tasks-vision@0.10.14'];
+const MODELS=['https://huggingface.co/litert-community/MediaPipe-PoseLandmarker-Lite/resolve/main/pose_landmarker_lite.task','https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'];
+const view=$('view'),ctx=view.getContext('2d'),video=document.createElement('video');
+video.playsInline=true;video.muted=true;
+let marker=null,stream=null,raf=0,run=0,demo=false,facing='user',voiceOn=true,lock=null,S=null;
+
+/* ---------- Reglas del ejercicio ---------- */
+// Un punto es {x,y,v}: píxeles y visibilidad de 0 a 1. Números según MediaPipe.
+const SIDE={izq:[11,23,25,27],der:[12,24,26,28]};
+const angle=(a,b,c)=>{
+  const d=Math.abs(Math.atan2(a.y-b.y,a.x-b.x)-Math.atan2(c.y-b.y,c.x-b.x))*180/Math.PI;
+  return d>180?360-d:d;
+};
+const newSession=()=>({goal:+$('reps').value,deep:+$('deep').value,lean:+$('lean').value,
+  reps:[],phase:'wait',k:null,t:null,min:180,maxLean:0,start:0,ready:0,lost:0,said:{},t0:Date.now(),finished:false,pain:false});
+
+function step(p,now){
+  const vis=s=>Math.min(...SIDE[s].map(i=>p[i]?p[i].v:0));
+  if(!S.side||S.phase==='wait')S.side=vis('izq')>vis('der')?'izq':'der';
+  if(vis(S.side)<.5)return lose(now,'No te veo completo. Aléjate un poco.');
+  const [sh,hip,knee,ank]=SIDE[S.side].map(i=>p[i]);
+  const torso=Math.hypot(sh.x-hip.x,sh.y-hip.y);
+  if(S.phase==='wait'&&Math.abs(p[11].x-p[12].x)/torso>.45)return lose(now,'Ponte de perfil a la cámara.');
+  S.lost=0;
+  const k=angle(hip,knee,ank),t=Math.atan2(Math.abs(sh.x-hip.x),hip.y-sh.y)*180/Math.PI;
+  S.k=S.k===null?k:S.k*.6+k*.4;S.t=S.t===null?t:S.t*.6+t*.4;
+  $('kA').textContent=Math.round(S.k)+'°';$('tA').textContent=Math.round(S.t)+'°';
+  if(S.phase==='wait'){
+    if(S.k<155){S.ready=0;return cue('Ponte de pie, derecho.','',now)}
+    if(!S.ready)S.ready=now;
+    if(now-S.ready>900){S.phase='up';cue('Listo. Baja despacio.','',now,true)}
+    return;
+  }
+  if(S.phase==='up'){
+    if(S.k<148){S.phase='down';S.min=S.k;S.maxLean=S.t;S.start=now;S.hit=false}
+    return;
+  }
+  S.min=Math.min(S.min,S.k);S.maxLean=Math.max(S.maxLean,S.t);
+  if(S.t>S.lean+3)cue('Sube el pecho.','bad',now);
+  else if(!S.hit&&S.k<=S.deep+4){S.hit=true;cue('Ahí. Ahora sube.','good',now,true)}
+  if(S.k>158){
+    S.phase='up';
+    if(S.min>140)return; // movimiento pequeño: no cuenta como intento
+    const bad=[];
+    if(S.min>S.deep+4)bad.push('faltó bajar');
+    if(S.maxLean>S.lean+3)bad.push('tronco muy inclinado');
+    if(now-S.start<1200)bad.push('muy rápido');
+    S.reps.push({min:Math.round(S.min),lean:Math.round(S.maxLean),bad});
+    $('n').textContent=S.reps.length;
+    const tip={'faltó bajar':'Baja un poco más.','tronco muy inclinado':'Mantén el pecho arriba.','muy rápido':'Más despacio.'};
+    if(S.reps.length>=S.goal){cue('Serie completa.','good',now,true);S.finished=true;const r=run;setTimeout(()=>r===run&&finish(),1300)}
+    else cue(S.reps.length+'. '+(bad.length?tip[bad[0]]:'Muy bien.'),bad.length?'bad':'good',now,true);
+  }
+}
+function lose(now,msg){
+  if(!S.lost)S.lost=now;
+  if(now-S.lost<700)return;
+  // Al perder el cuerpo se descarta el intento en curso, para no contar mal.
+  S.phase='wait';S.ready=0;S.k=S.t=null;$('kA').textContent=$('tA').textContent='–';
+  cue(msg,'bad',now);
+}
+function cue(text,cls,now,force){
+  if(!force&&now-(S.said[text]??-1e9)<3500)return;
+  S.said[text]=now;$('cue').textContent=text;$('cue').className=cls;
+  if(voiceOn&&self.speechSynthesis){
+    if(force)speechSynthesis.cancel();else if(speechSynthesis.speaking)return;
+    const u=new SpeechSynthesisUtterance(text);u.lang='es-CO';
+    const v=speechSynthesis.getVoices();u.voice=v.find(x=>/^es.(CO|MX|US|419)/.test(x.lang))||v.find(x=>/^es/.test(x.lang))||null;
+    speechSynthesis.speak(u);
+  }
+}
+
+/* ---------- Dibujo ---------- */
+function figure(k,lean){
+  const r=a=>a*Math.PI/180,b=180-k,s=b*.36,th=b-s,L=185,T=225;
+  const an={x:350,y:775},kn={x:an.x+L*Math.sin(r(s)),y:an.y-L*Math.cos(r(s))};
+  const hi={x:kn.x-L*Math.sin(r(th)),y:kn.y-L*Math.cos(r(th))},sh={x:hi.x+T*Math.sin(r(lean)),y:hi.y-T*Math.cos(r(lean))};
+  const up=Math.min(1,b/70),el={x:sh.x+30+75*up,y:sh.y+100-75*up},wr={x:el.x+20+80*up,y:el.y+90-92*up};
+  const p=Array.from({length:33},()=>({x:0,y:0,v:0})),put=(i,q,o)=>p[i]={x:q.x+o,y:q.y,v:.99};
+  [[11,sh],[13,el],[15,wr],[23,hi],[25,kn],[27,an]].forEach(([i,q])=>{put(i,q,-6);put(i+1,q,6);p[i].v=.9});
+  p[0]={x:sh.x+75*Math.sin(r(lean*.6)),y:sh.y-85,v:.99};
+  return p;
+}
+function body(c,p){
+  const ln=(a,b,w,col)=>{c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(p[a].x,p[a].y);c.lineTo(p[b].x,p[b].y);c.stroke()};
+  c.fillStyle='#2443c4';c.fillRect(0,0,720,900);
+  c.fillStyle='#1a329b';c.fillRect(0,800,720,100);
+  c.lineCap='round';c.lineJoin='round';
+  c.strokeStyle='#14182b';c.lineWidth=34;c.beginPath();c.moveTo(p[28].x,p[28].y+8);c.lineTo(p[28].x+62,p[28].y+8);c.stroke();
+  ln(26,28,50,'#f0b38c');ln(24,26,74,'#14182b');ln(12,24,92,'#ffffff');
+  c.fillStyle='#f0b38c';c.beginPath();c.arc(p[0].x,p[0].y,50,0,7);c.fill();
+  c.fillStyle='#3a2118';c.beginPath();c.arc(p[0].x-7,p[0].y-9,50,Math.PI*.85,Math.PI*1.9);c.fill();
+  ln(12,14,36,'#dfe5fb');ln(14,16,30,'#f0b38c');
+}
+function bones(c,p,w){
+  const good=S&&S.phase==='down'&&S.k<=S.deep+4,ids=SIDE[S?.side||'der'];
+  c.lineCap='round';
+  const line=(a,b,col,width)=>{if(p[a].v<.5||p[b].v<.5)return;c.strokeStyle=col;c.lineWidth=width;c.beginPath();c.moveTo(p[a].x,p[a].y);c.lineTo(p[b].x,p[b].y);c.stroke()};
+  const leanBad=S&&S.t>S.lean+3;
+  line(ids[0],ids[1],leanBad?'#ff5a3c':'#ffd43b',w);
+  line(ids[1],ids[2],good?'#3ddc97':'#ffd43b',w);line(ids[2],ids[3],good?'#3ddc97':'#ffd43b',w);
+  c.fillStyle='#fff';ids.forEach(i=>{if(p[i].v>=.5){c.beginPath();c.arc(p[i].x,p[i].y,w*1.1,0,7);c.fill()}});
+}
+
+/* ---------- Pantallas ---------- */
+const show=id=>{['s1','s2','s3'].forEach(s=>$(s).hidden=s!==id);scrollTo(0,0)};
+function labels(){
+  $('repsV').textContent=$('reps').value;$('deepV').textContent=$('deep').value+'°';$('leanV').textContent=$('lean').value+'°';
+  const k=+$('deep').value;body($('pose').getContext('2d'),figure(k,Math.min(+$('lean').value,(180-k)*.4)));
+}
+['reps','deep','lean'].forEach(i=>$(i).addEventListener('input',labels));
+function fail(m){stop();show('s1');$('err').textContent=m;$('err').hidden=false;$('cam').disabled=false}
+function begin(){
+  S=newSession();$('n').textContent=0;$('nT').textContent=S.goal;$('kA').textContent=$('tA').textContent='–';
+  $('err').hidden=true;$('cue').className='';show('s2');
+}
+function stop(){
+  run++;cancelAnimationFrame(raf);
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  video.srcObject=null;if(lock){lock.release().catch(()=>{});lock=null}
+}
+
+/* Demostración: 5 repeticiones, dos con errores a propósito */
+$('demo').onclick=()=>{
+  stop();demo=true;begin();S.goal=5;$('nT').textContent=5;$('flip').hidden=true;
+  view.width=720;view.height=900;view.className='';
+  const d=S.deep,ok=S.lean*.75,script=[[d-3,ok],[Math.min(d+22,136),ok*.8],[d-3,ok],[d-3,S.lean+14],[d-3,ok]];
+  const t0=performance.now(),r=run;
+  const loop=now=>{
+    if(r!==run)return;
+    const t=(now-t0)/1000-1.8,i=Math.floor(t/3.6),u=t/3.6-i;
+    let k=174,l=3;
+    if(t>0&&i<5){const e=u<.85?Math.min(1,Math.sin(u/.85*Math.PI)*1.12):0;k=174-(174-script[i][0])*e;l=3+(script[i][1]-3)*e}
+    const p=figure(k,l);body(ctx,p);if(!S.finished)step(p,now);bones(ctx,p,10);
+    raf=requestAnimationFrame(loop);
+  };
+  raf=requestAnimationFrame(loop);
+};
+
+/* Cámara real */
+async function load(){
+  if(marker)return;
+  let e;
+  for(const base of LIB){
+    try{
+      const V=await import(base+'/vision_bundle.mjs'),f=await V.FilesetResolver.forVisionTasks(base+'/wasm');
+      const make=(delegate,modelAssetPath)=>V.PoseLandmarker.createFromOptions(f,{baseOptions:{modelAssetPath,delegate},runningMode:'VIDEO',numPoses:1});
+      for(const m of MODELS)for(const d of['GPU','CPU'])try{marker=await make(d,m);return}catch(x){e=x}
+    }catch(x){e=x}
+  }
+  throw Object.assign(new Error('model'),{name:'ModelError',cause:e});
+}
+async function openCam(){
+  stop();const r=run;
+  const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:facing,width:{ideal:960},height:{ideal:720}}});
+  if(r!==run){s.getTracks().forEach(t=>t.stop());return}
+  stream=s;video.srcObject=s;await video.play();
+  if(r!==run)return;
+  // Las cámaras de computador suelen no informar su lado: se tratan como frontales.
+  view.className=s.getVideoTracks()[0].getSettings().facingMode==='environment'?'':'mirror';
+  navigator.wakeLock?.request('screen').then(l=>{if(r===run)lock=l;else l.release()}).catch(()=>{});
+  let last=-1;
+  const loop=now=>{
+    if(r!==run)return;
+    if(video.currentTime!==last&&video.videoWidth){
+      last=video.currentTime;
+      if(view.width!==video.videoWidth||view.height!==video.videoHeight){view.width=video.videoWidth;view.height=video.videoHeight}
+      const w=view.width,h=view.height;
+      ctx.drawImage(video,0,0,w,h);
+      if(marker){
+        try{
+          const L=marker.detectForVideo(video,now).landmarks[0];
+          if(!S.finished){
+            if(L){const p=L.map(q=>({x:q.x*w,y:q.y*h,v:q.x<-.02||q.x>1.02||q.y<-.02||q.y>1.02?0:q.visibility??1}));step(p,now);bones(ctx,p,Math.max(5,w/90))}
+            else lose(now,'No te veo. Entra en el cuadro.');
+          }
+        }catch(_){return fail('El análisis de la cámara se detuvo. Vuelve a intentarlo.')}
+      }
+    }
+    raf=requestAnimationFrame(loop);
+  };
+  raf=requestAnimationFrame(loop);
+}
+function explain(e){
+  return {NotAllowedError:'No hay permiso para usar la cámara. Actívalo en el navegador y vuelve a intentarlo. Dentro del chat no funciona: abre la página en Chrome.',
+    NotFoundError:'No se encontró una cámara en este dispositivo.',
+    NotReadableError:'Otra aplicación está usando la cámara. Ciérrala y vuelve a intentarlo.',
+    ModelError:'No se pudo descargar el detector de postura. Revisa tu internet y vuelve a intentarlo.'}[e.name]||'No se pudo abrir la cámara. Prueba en Chrome.';
+}
+$('cam').onclick=async()=>{
+  if(!navigator.mediaDevices?.getUserMedia)return fail('La cámara necesita una dirección segura (https). Abre la página publicada en Chrome. Mientras tanto, puedes ver la demostración.');
+  demo=false;$('cam').disabled=true;begin();$('flip').hidden=false;$('cue').textContent='Cargando el detector de postura';
+  if(self.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+  const mine=S;
+  try{await openCam();await load();if(S===mine&&!$('s2').hidden)$('cue').textContent='Ponte de perfil, de pie.'}
+  catch(e){console.error(e);if(S===mine&&!$('s2').hidden)fail(explain(e))}
+  $('cam').disabled=false;
+};
+$('flip').onclick=async()=>{facing=facing==='user'?'environment':'user';S.phase='wait';S.ready=0;S.k=S.t=null;try{await openCam()}catch(e){fail(explain(e))}};
+$('voice').onclick=()=>{voiceOn=!voiceOn;$('voice').textContent='Voz: '+(voiceOn?'sí':'no');$('voice').setAttribute('aria-pressed',voiceOn);if(!voiceOn&&self.speechSynthesis)speechSynthesis.cancel()};
+$('end').onclick=()=>finish();
+$('hurt').onclick=()=>{S.pain=true;finish()};
+
+function finish(){
+  stop();if(S.pain&&self.speechSynthesis)speechSynthesis.cancel();
+  S.secs=Math.round((Date.now()-S.t0)/1000);
+  const ok=S.reps.filter(r=>!r.bad.length).length;
+  $('sum').textContent=S.reps.length?ok+' de '+S.reps.length+' repeticiones correctas':'No se registraron repeticiones';
+  $('painMsg').hidden=!S.pain;$('pain').value=0;
+  $('bars').innerHTML=S.reps.map((r,i)=>`<div class="bar"><span>Rep. ${i+1}</span><div class="track"><i class="${r.bad.length?'bad':''}" style="width:${Math.max(4,Math.min(100,(180-r.min)/(180-S.deep)*85))}%"></i></div><b>${r.min}°</b></div><p class="why">${r.bad.length?r.bad.join(', '):'correcta'}</p>`).join('');
+  report();show('s3');
+}
+function report(){
+  const pain=S.rated?$('pain').value+' de 10':'sin registrar';$('painV').textContent=pain;
+  const c={};S.reps.forEach(r=>r.bad.forEach(b=>c[b]=(c[b]||0)+1));
+  $('rep').value=[demo?'DEMOSTRACIÓN (no son datos de un paciente)':null,'Sentadilla, '+new Date(S.t0).toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'}),
+    `Repeticiones: ${S.reps.length} de ${S.goal}`,`Correctas: ${S.reps.filter(r=>!r.bad.length).length}`,
+    `Meta: rodilla ${S.deep}°, tronco hasta ${S.lean}°`,
+    S.reps.length?'Rodilla por repetición: '+S.reps.map(r=>r.min+'°').join(', '):null,
+    'Por corregir: '+(Object.entries(c).map(([a,b])=>`${a} (${b})`).join(', ')||'nada registrado'),
+    `Dolor: ${pain}`,S.pain?'Paró porque sintió dolor.':null,`Duración: ${S.secs} s`].filter(x=>x!==null).join('\n');
+}
+$('pain').oninput=()=>{S.rated=true;report()};
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('rep').value);$('copy').textContent='Copiado'}
+  catch(_){$('rep').focus();$('rep').select();$('copy').textContent='Texto seleccionado: cópialo'}
+  setTimeout(()=>$('copy').textContent='Copiar reporte',2500);
+};
+$('again').onclick=()=>show('s1');
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream&&!$('s2').hidden)finish()});
+labels();
+}
+</script>
+</body>
+</html>
